@@ -1,2 +1,0 @@
--r immersive_pipeline/requirements.txt
-pytest>=7,<10

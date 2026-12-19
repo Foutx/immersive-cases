@@ -129,7 +129,14 @@ def latest_decision(db, case_id):
     ).fetchone()
 
 
-def acceptance_gaps(case, sources, videos):
+def case_photos(db, case_id):
+    return db.execute(
+        "SELECT id, url, preview IS NOT NULL AS local FROM photos WHERE case_id=? ORDER BY id",
+        (case_id,),
+    ).fetchall()
+
+
+def acceptance_gaps(case, sources, videos, photos=()):
     """Что ещё нужно для принятия кейса."""
     required = ("title", "venue", "city", "country", "mechanic", "insight")
     missing = [FIELDS[field] for field in required if not (case[field] or "").strip()]
@@ -138,9 +145,8 @@ def acceptance_gaps(case, sources, videos):
         missing.append("Проверка и снятие пометки ИИ-черновика: " + ", ".join(drafts))
     if not sources:
         missing.append("Подтверждающий источник")
-    # Временно: таймкод и отметка просмотра не требуются, достаточно сохранённого ролика.
-    if not videos:
-        missing.append("Видео")
+    if not videos and not photos:
+        missing.append("Видео или фото")
     return missing
 
 
@@ -150,7 +156,7 @@ def accept_case(db, case_id, rationale):
     if not db.in_transaction:
         db.execute("BEGIN IMMEDIATE")
     case, sources, videos = read_card(db, case_id)
-    missing = acceptance_gaps(case, sources, videos)
+    missing = acceptance_gaps(case, sources, videos, case_photos(db, case_id))
     if missing:
         raise ValueError("Для принятия заполните: " + ", ".join(missing))
     latest = latest_decision(db, case_id)

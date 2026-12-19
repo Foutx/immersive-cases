@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мировые кейсы · Immersive Cases</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#f1f1ed;color:#151615;font:16px/1.45 "Segoe UI",sans-serif;max-width:1800px;padding:0 4vw}button,select,input{font:inherit;color:inherit;cursor:pointer;background:transparent;border:0}button{padding:0;text-align:left}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{border-bottom:1px solid #bbbdb5;padding:22px 0;font-size:15px}header b{letter-spacing:-.4px;font-size:20px}h1{font-size:clamp(46px,7vw,105px);font-weight:550;letter-spacing:-.065em;line-height:1;margin:40px 0 30px}
+nav{justify-content:flex-start;margin-bottom:26px;gap:9px}input,select,nav button,footer button,.row button{background:#fff;border-radius:22px;padding:10px 17px;font-size:15px}input{flex:1;min-width:215px;cursor:text}nav button[aria-pressed=true],nav button:hover,.row button:hover,footer button:hover{background:#161817;color:white}
+main{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 18px;padding-bottom:50px}
+main em{width:100%;aspect-ratio:1.45;display:grid;place-items:center;background:#161817;color:white;border-radius:14px;margin-bottom:8px}main button{display:flex;flex-direction:column;align-items:flex-start;gap:4px}main img{width:100%;aspect-ratio:1.45;object-fit:cover;border-radius:14px;background:#d3d5d0;margin-bottom:8px}main strong{font-size:clamp(18px,1.5vw,25px);line-height:1.08;letter-spacing:-.035em;font-weight:600;overflow-wrap:anywhere}main button:hover strong{text-decoration:underline;text-underline-offset:4px}small,.meta{color:#565a54;font-size:14px}small{margin-top:5px}
+dialog{background:#161817;color:#fafafa;width:min(1440px,96vw);padding:22px;border:0;border-radius:20px;max-height:94dvh}dialog::backdrop{background:#111c}body:has(dialog[open]){overflow:hidden}dialog button{color:#111}.row,footer{padding:0 0 18px}footer{padding:18px 0 0}.detail{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;gap:32px}#images img{display:block;width:100%;max-height:60vh;object-fit:contain;background:#090909;border-radius:12px}#images img+img{margin-top:14px}h2{font-size:clamp(28px,3vw,54px);line-height:1.06;letter-spacing:-.035em;margin:8px 0 14px;overflow-wrap:anywhere}h3{font-size:15px;margin:22px 0 5px;color:#c4eb84}p{margin:0;max-width:62ch}.muted{color:#c3c6c1;font-size:15px}a{color:inherit;text-underline-offset:3px}#links{display:flex;gap:10px 18px;flex-wrap:wrap;margin-top:24px}#links a{overflow-wrap:anywhere}#count{min-width:88px;text-align:right}#position{margin-right:auto}select{max-width:100%}#reset{background:transparent;text-decoration:underline}#reset:hover{color:#333}
+@media(max-width:1050px){main{grid-template-columns:repeat(3,minmax(0,1fr))}.detail{gap:20px}}@media(max-width:790px){main{grid-template-columns:repeat(2,minmax(0,1fr))}.detail{display:block}article{padding-top:18px}input{flex-basis:100%}dialog{padding:14px}header{font-size:13px}}@media(max-width:470px){main{grid-template-columns:1fr}nav select{width:100%}.row{gap:7px}.row button,footer button{padding:9px 13px}h1{margin-top:26px}}:focus-visible{outline:3px solid #6ca32c;outline-offset:3px}
+</style>
+<header><b>Immersive Cases</b><span>STATS_HERE</span></header>
+<h1>Мировые кейсы</h1>
+<nav aria-label="Фильтры"><input id="q" type="search" aria-label="Поиск" placeholder="Проект, студия или действие посетителя"><select id="type" aria-label="Механика"><option value="">Все механики</option></select><select id="country" aria-label="Страна"><option value="">Все страны</option></select><button id="video" aria-pressed="false">С видео</button><button id="reset">Сбросить</button><span id="count" aria-live="polite"></span></nav>
+<main id="grid"></main>
+<dialog id="modal" aria-labelledby="name">
+<div class="row"><span id="position"></span><button id="close" autofocus>Закрыть ×</button></div>
+<div class="detail"><div id="images"></div><article><div id="group" class="muted"></div><h2 id="name"></h2><p id="place"></p><p id="author" class="muted"></p><h3>Опыт и взаимодействие</h3><p id="mechanic"></p><h3>Что можно применить</h3><p id="insight"></p><h3>Что использовали</h3><p id="equipment"></p><div id="links"></div></article></div>
+<footer><button id="prev">← Предыдущий</button><button id="next">Следующий →</button></footer>
+</dialog>
+<script>
+const data=DATA_HERE;
+const $=id=>document.getElementById(id);
+let rows=[],index=0;
+function element(tag,text){
+ const e=document.createElement(tag);if(text)e.textContent=text;return e
+}
+function photo(c,src){
+ const img=element('img');img.alt=c.title;img.referrerPolicy='no-referrer';img.loading='lazy';img.src=src;return img
+}
+function link(text,href){
+ const a=element('a',text+' ↗');a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a
+}
+function show(i){
+ index=(i+rows.length)%rows.length;
+ const c=rows[index];
+ $('position').textContent=(index+1)+' / '+rows.length;
+ $('name').textContent=c.title;
+ $('group').textContent=c.type;
+ $('place').textContent=[c.venue,c.city,c.country].join(' · ');
+ $('author').textContent=c.creator||'';
+ $('mechanic').textContent=c.mechanic;
+ $('insight').textContent=c.insight;
+ $('equipment').textContent=c.application_conditions;
+ $('equipment').previousElementSibling.hidden=!c.application_conditions;
+ $('images').replaceChildren(...c.images.map(src=>photo(c,src)));
+ $('links').replaceChildren(...c.videos.map((url,n)=>link(c.videos.length>1?'Видео '+(n+1):'Видео',url)),...c.sources.map(url=>link(new URL(url).hostname.replace(/^www\./,''),url)));
+ if(!c.images.length)$('images').append(link('Смотреть видео',c.videos[0]));
+ if(!$('modal').open)$('modal').showModal();
+ $('modal').scrollTop=0;
+}
+function render(){
+ const words=$('q').value.trim().toLowerCase().split(/\s+/);
+ rows=data.filter(c=>(!$('type').value||c.type===$('type').value)&&(!$('country').value||c.country===$('country').value)&&($('video').getAttribute('aria-pressed')==='false'||c.videos.length)&&words.every(w=>c.search.includes(w)));
+ $('count').textContent=rows.length+' из '+data.length;
+ $('grid').replaceChildren(...rows.map((c,i)=>{
+  const b=element('button');
+  if(c.images.length)b.append(photo(c,c.images[0]));else b.append(element('em','Видео ↗'));
+  b.append(element('strong',c.title),element('small',c.city+', '+c.country),element('span',c.type+(c.videos.length?' · Видео':'')));
+  b.onclick=()=>show(i);return b
+ }));
+ if(!rows.length)$('grid').append(element('p','Ничего не найдено. Измените запрос или сбросьте фильтры'));
+}
+for(const c of data)c.search=[c.title,c.venue,c.city,c.country,c.creator,c.type,c.mechanic,c.insight,c.application_conditions].join(' ').toLowerCase();
+for(const k of ['type','country']){
+ for(const v of [...new Set(data.map(c=>c[k]))].sort((a,b)=>a.localeCompare(b,'ru')))$(k).add(new Option(v,v));
+ $(k).onchange=render
+}
+$('q').oninput=render;
+$('video').onclick=()=>{$('video').setAttribute('aria-pressed',String($('video').getAttribute('aria-pressed')!=='true'));render()};
+$('reset').onclick=()=>{$('q').value=$('type').value=$('country').value='';$('video').setAttribute('aria-pressed','false');render()};
+$('close').onclick=()=>$('modal').close();
+$('prev').onclick=()=>show(index-1);
+$('next').onclick=()=>show(index+1);
+$('modal').onkeydown=e=>{if(e.key==='ArrowLeft')show(index-1);if(e.key==='ArrowRight')show(index+1)};
+render()
+</script></html>

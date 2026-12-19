@@ -30,7 +30,7 @@ class DiscoveryTests(unittest.TestCase):
                 after = [[tuple(row) for row in db.execute(f"SELECT * FROM {table}")]
                          for table in ("cases", "videos", "curator_decisions")]
                 self.assertEqual(before, after)
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
 
     def test_partial_search_and_repeat_import(self):
         hits = [Hit("https://example.org/watch?v=1", "Work | Musée des arts", "source"),

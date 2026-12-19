@@ -35,10 +35,17 @@ def strip_mark(value):
     return value[len(cards.DRAFT_MARK):] if value.startswith(cards.DRAFT_MARK) else value
 
 
-def status_of(case, sources, videos, decision):
+def photo_list(db, case_id):
+    return [
+        {"url": row["url"], "src": f"/photos/{row['id']}" if row["local"] else row["url"]}
+        for row in cards.case_photos(db, case_id)
+    ]
+
+
+def status_of(case, sources, videos, decision, photos):
     if decision and decision["decision"] == "accepted":
         return "accepted"
-    if not cards.acceptance_gaps(case, sources, videos):
+    if not cards.acceptance_gaps(case, sources, videos, photos):
         return "ready"
     if any((case[f] or "").startswith(cards.DRAFT_MARK) for f in cards.FIELDS):
         return "draft"
@@ -47,12 +54,14 @@ def status_of(case, sources, videos, decision):
 
 def summary_row(db, case):
     _, sources, videos = cards.read_card(db, case["id"])
+    photos = photo_list(db, case["id"])
     first = next((video_info(v["url"]) for v in videos), None)
     thumb = f"https://i.ytimg.com/vi/{first['id']}/mqdefault.jpg" if first and first["kind"] == "youtube" else None
     return {"id": case["id"], "title": case["title"], "venue": strip_mark(case["venue"]),
             "city": strip_mark(case["city"]), "country": strip_mark(case["country"]),
-            "videos": len(videos), "thumb": thumb,
-            "status": status_of(case, sources, videos, cards.latest_decision(db, case["id"]))}
+            "videos": len(videos), "photos": len(photos), "thumb": photos[0]["src"] if photos else thumb,
+            "mechanic": strip_mark(case["mechanic"]), "creator": strip_mark(case["creator"]),
+            "status": status_of(case, sources, videos, cards.latest_decision(db, case["id"]), photos)}
 
 
 def state(db):
@@ -62,14 +71,16 @@ def state(db):
 
 def card_json(db, case_id):
     case, sources, videos = cards.read_card(db, case_id)
+    photos = photo_list(db, case_id)
     decision = cards.latest_decision(db, case_id)
     fields = {f: {"value": strip_mark(case[f]), "draft": (case[f] or "").startswith(cards.DRAFT_MARK)}
               for f in EDITABLE}
     return {
         "id": case_id, "initial_lead": case["initial_lead"], "fields": fields,
         "labels": {f: cards.FIELDS[f] for f in EDITABLE},
-        "status": status_of(case, sources, videos, decision),
-        "gaps": cards.acceptance_gaps(case, sources, videos),
+        "status": status_of(case, sources, videos, decision, photos),
+        "photos": photos,
+        "gaps": cards.acceptance_gaps(case, sources, videos, photos),
         "decision": dict(decision) if decision else None,
         "sources": [dict(s) for s in sources],
         "videos": [dict(v, **video_info(v["url"])) for v in videos],
@@ -115,6 +126,11 @@ def act(db, method, parts, body):
             if action == "update":
                 changes = {k: v for k, v in (body.get("fields") or {}).items() if k in EDITABLE}
                 cards.update_case(db, case_id, {k: str(v).strip() for k, v in changes.items()})
+            elif action == "photo":
+                db.execute("INSERT INTO photos(case_id,url) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (case_id, web_url(body)))
+            elif action == "photo/remove":
+                db.execute("DELETE FROM photos WHERE case_id=? AND url=?", (case_id, web_url(body)))
             elif action == "video":
                 cards.save_video(db, case_id, web_url(body), seconds(body.get("start")), seconds(body.get("end")),
                                  text_value(body, "evidence", False) or None)
@@ -177,17 +193,14 @@ def make_handler(database, port):
                 return False
             return True
 
-        def handle_api(self, method):
+        def handle_api(self, method, raw=b''):
             body = {}
             if method == "POST":
                 if "application/json" not in (self.headers.get("Content-Type") or ""):
                     return self.send(415, {"error": "Нужен JSON."})
-                length = int(self.headers.get("Content-Length") or 0)
-                if length > 1_000_000:
-                    return self.send(413, {"error": "Слишком большой запрос."})
                 try:
-                    body = json.loads(self.rfile.read(length) or b"{}")
-                except json.JSONDecodeError:
+                    body = json.loads(raw or b"{}")
+                except (UnicodeDecodeError, json.JSONDecodeError):
                     return self.send(400, {"error": "Некорректный JSON."})
                 if not isinstance(body, dict):
                     return self.send(400, {"error": "Ожидался объект JSON."})
@@ -206,14 +219,30 @@ def make_handler(database, port):
             path = urlsplit(self.path).path
             if path in ("/", "/index.html"):
                 return self.send(200, UI.read_bytes(), "text/html; charset=utf-8")
+            if path.startswith("/photos/") and path[8:].isdigit():
+                with open_catalog(database) as db:
+                    row = db.execute("SELECT preview FROM photos WHERE id=?", (path[8:],)).fetchone()
+                if row and row[0]:
+                    return self.send(200, row[0], "image/jpeg")
+                return self.send(404, {"error": "Фото не найдено."})
             if path.startswith("/api/"):
                 return self.handle_api("GET")
             self.send(404, {"error": "Не найдено."})
 
         def do_POST(self):
+            # На Windows закрытие сокета с непрочитанным телом может потерять ответ 403/415.
+            length = self.headers.get("Content-Length", "0")
+            if (self.headers.get("Transfer-Encoding") or not length.isascii()
+                    or not length.isdigit() or len(length) > 16):
+                self.close_connection = True
+                return self.send(400, {"error": "Некорректная длина запроса."})
+            if int(length) > 1_000_000:
+                self.close_connection = True
+                return self.send(413, {"error": "Слишком большой запрос."})
+            raw = self.rfile.read(int(length))
             if self.safe():
                 if urlsplit(self.path).path.startswith("/api/"):
-                    self.handle_api("POST")
+                    self.handle_api("POST", raw)
                 else:
                     self.send(404, {"error": "Не найдено."})
 

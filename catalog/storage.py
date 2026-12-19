@@ -7,7 +7,7 @@ from .discovery_schema import TABLES as DISCOVERY_TABLES
 
 
 DEFAULT_DATABASE = Path(__file__).resolve().parent.parent / "data" / "catalog.sqlite3"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = (
     """
@@ -89,6 +89,17 @@ def open_catalog(path=DEFAULT_DATABASE):
             if version == 1:
                 for statement in DISCOVERY_TABLES:
                     connection.execute(statement)
+                version = 2
+            if version == 2:
+                connection.execute("""
+                    CREATE TABLE photos (
+                        id INTEGER PRIMARY KEY,
+                        case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+                        url TEXT NOT NULL CHECK(trim(url) <> ''),
+                        preview BLOB,
+                        UNIQUE(case_id, url)
+                    )
+                """)
                 connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             elif version != SCHEMA_VERSION:
                 raise ValueError(f"Неподдерживаемая версия базы: {version}")

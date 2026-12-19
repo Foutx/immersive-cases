@@ -54,6 +54,19 @@ class WebTests(unittest.TestCase):
         self.assertEqual(state["cases"][0]["status"], "draft")
         self.assertEqual(state["cases"][0]["venue"], "MoMA")
 
+    def test_photo_replaces_video_for_review(self):
+        self.call("/api/cases/1/update", {"fields": {"venue": "MoMA"}})
+        photo = {"url": "https://example.org/photo.jpg"}
+        for _ in range(2):
+            card = json.loads(self.call("/api/cases/1/photo", photo)[1])
+        self.assertEqual(len(card["photos"]), 1)
+        self.assertEqual(card["status"], "ready")
+        self.assertEqual(self.call("/api/cases/1/photo", {"url": "javascript:alert(1)"})[0], 400)
+        removed = json.loads(self.call("/api/cases/1/photo/remove", photo)[1])
+        self.assertEqual(removed["status"], "work")
+        self.call("/api/cases/1/photo", photo)
+        self.assertEqual(self.call("/api/cases/1/accept", {"reason": "Проверено по фото"})[0], 200)
+
     def test_edit_video_and_accept_flow(self):
         card = json.loads(self.call("/api/cases/1")[1])
         self.assertTrue(card["fields"]["venue"]["draft"])

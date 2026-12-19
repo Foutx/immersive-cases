@@ -253,6 +253,11 @@ body{background:var(--wall);font:15px/1.5 var(--sans)}
 }
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#photos{display:grid;gap:14px;margin-bottom:16px;justify-items:start}
+#photos figure{margin:0;width:100%}
+#photos img{display:block;max-height:68vh;width:100%;object-fit:contain;background:var(--screen)}
+#photos figcaption{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+#media [hidden]{display:none}
 </style>
 </head>
 <body>
@@ -265,7 +270,7 @@ body{background:var(--wall);font:15px/1.5 var(--sans)}
     <div class="intro"><h1>Коллекция</h1><div class="total" aria-live="polite"><b id="totalN">0</b> <span id="totalLab">кейсов в базе</span></div></div>
     <div class="filters">
       <div class="seg" id="seg" role="group" aria-label="Фильтр"></div>
-      <input class="search" id="q" type="search" placeholder="Поиск по названию и месту" aria-label="Поиск по названию и месту">
+      <input class="search" id="q" type="search" placeholder="Проект, место, автор или механика" aria-label="Проект, место, автор или механика">
     </div>
     <div class="list" id="list"></div>
     <div class="mix"><div class="mixbar" id="mixBar" role="img" aria-label="Распределение кейсов по статусам"></div><div class="legend" id="legend"></div></div>
@@ -343,7 +348,7 @@ function renderSeg(){
 }
 function renderList(){
   const q=query.trim().toLowerCase();
-  const rows=cases.filter(c=>(filter==="all"||c.status===filter)&&(!q||[c.title,c.venue,c.city,c.country].join(" ").toLowerCase().includes(q)));
+  const rows=cases.filter(c=>(filter==="all"||c.status===filter)&&(!q||[c.title,c.venue,c.city,c.country,c.mechanic,c.creator].join(" ").toLowerCase().includes(q)));
   const box=$("#list");
   if(!rows.length){
     box.replaceChildren(cases.length?h("div",{class:"empty"},"Ничего не найдено. Измените фильтр или запрос."):
@@ -357,7 +362,7 @@ function renderList(){
       c.thumb?h("img",{src:c.thumb,alt:"",loading:"lazy",referrerpolicy:"no-referrer",onerror:e=>e.currentTarget.remove()}):null);
     return h("button",{class:"entry",type:"button","data-case":c.id,onclick:()=>openCase(c.id)},
       cover,h("h2",{text:c.title}),h("span",{class:"venue",text:[c.venue,c.city].filter(Boolean).join(", ")||"Площадка не указана"}),
-      h("span",{class:"state st-"+c.status,text:STATUS[c.status]+(c.videos?"":", без ролика")}));
+      h("span",{class:"state st-"+c.status,text:STATUS[c.status]+(c.photos?" · Фото":"")+(c.videos?" · Видео":"")}));
   }));
 }
 async function loadList(keep){
@@ -431,7 +436,7 @@ function drawTrack(){
 /* карточка */
 function applyCard(c,remount){
   const prev=card&&card.videos[videoIndex]&&card.videos[videoIndex].url;
-  card=c; renderHead(); metaUpdate(); renderTabs(); renderDecide(); renderSources(); renderHistory(); markFields();
+  card=c; renderHead(); metaUpdate(); renderPhotos(); renderTabs(); renderDecide(); renderSources(); renderHistory(); markFields();
   if(remount){const i=Math.max(0,card.videos.findIndex(v=>v.url===prev));videoIndex=i;renderTabs();fillTimecode();mountVideo(i)}
   else fillTimecode();
 }
@@ -453,12 +458,12 @@ function renderCard(){
     h("button",{class:"back",id:"back",type:"button",onclick:()=>showCatalog(true),text:"← В коллекцию"}),
     h("div",{class:"head",id:"head"}),
     h("nav",{class:"section-nav","aria-label":"Разделы карточки"},
-      ...[["description","Описание"],["media","Ролики"],["sources","Источники"],["decide","Приёмка"]].map(([id,label])=>
+      ...[["description","Описание"],["media","Фото и видео"],["sources","Источники"],["decide","Приёмка"]].map(([id,label])=>
         h("a",{href:"#"+id,text:label}))),
     h("div",{class:"sec",id:"description"},h("h2",{text:"Описание"}),h("span",{text:"Что делает посетитель, что можно взять в проект"})),
     h("div",{class:"fields",id:"fields"},
       ...SMALL.map(k=>fieldEl(k,false)),...WIDE.map(k=>fieldEl(k,true))),
-    h("section",{class:"stage",id:"media","aria-label":"Ролики"},h("h2",{class:"media-title",text:"Ролики"}),h("div",{class:"screen",id:"screen"}),h("div",{class:"tabs",id:"tabs"}),
+    h("section",{class:"stage",id:"media","aria-label":"Фото и видео"},h("h2",{class:"media-title",text:"Фото и видео"}),h("div",{id:"photos"}),h("div",{class:"screen",id:"screen"}),h("div",{class:"tabs",id:"tabs"}),
       h("div",{class:"tc"},
         h("div",{class:"track",id:"track",title:"Нажмите, чтобы перейти к этому моменту",onclick:seekFromTrack},
           h("div",{class:"seg-on",id:"segOn"}),h("div",{class:"head-pos",id:"pos"}),h("span",{class:"t",style:"left:0",text:"0:00"}),h("span",{class:"t",id:"tEndLab",style:"right:0"})),
@@ -503,6 +508,28 @@ function metaUpdate(){
   const w=$("#metaWhere"),st=$("#metaState"); if(!w)return;
   w.textContent=where||"Площадка пока не указана";
   st.className="state st-"+card.status; st.textContent=STATUS[card.status];
+}
+async function changePhoto(url, remove=false){
+  if(!url || (remove && !confirm("Убрать фото из карточки?")))return;
+  const id=card.id;
+  try{
+    const updated=await api("cases/"+id+(remove?"/photo/remove":"/photo"),{url:url.trim()});
+    if(card?.id===id)applyCard(updated,false);
+    await loadList(true);
+  }catch(error){toast(error.message,true)}
+}
+function renderPhotos(){
+  const photos=card.photos.map(photo=>h("figure",{},
+    h("a",{href:photo.src,target:"_blank",rel:"noopener noreferrer"},
+      h("img",{src:photo.src,alt:card.fields.title.value,referrerpolicy:"no-referrer"})),
+    h("figcaption",{},
+      h("a",{href:photo.url,target:"_blank",rel:"noopener noreferrer",text:"Оригинал"}),
+      h("button",{type:"button",class:"btn quiet",onclick:()=>changePhoto(photo.url,true),text:"Убрать фото"}))));
+  $("#photos").replaceChildren(...photos,
+    h("button",{type:"button",class:"btn",onclick:()=>changePhoto(prompt("Прямая ссылка на изображение")),text:"Добавить фото"}));
+  const noVideo=card.videos.length===0;
+  $("#screen").hidden=noVideo;
+  $("#media .tc").hidden=noVideo;
 }
 function renderTabs(){
   const tabs=$("#tabs");
